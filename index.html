@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledger Admin</title>
+<script>
+(function(){
+  var p=new URLSearchParams(location.search).get('p');
+  var base=location.pathname.replace(/(?:index\.html|dashboard|features)\/?$/,'');
+  try{localStorage.setItem('admin-base',base);document.documentElement.lang=localStorage.getItem('admin-lang')==='en'?'en':'bn'}catch(e){}
+  if(p!==null)history.replaceState(null,'',base+(p||'dashboard'));
+})();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@400;600;700&display=swap&text=%E0%A7%A6%E0%A7%A7%E0%A7%A8%E0%A7%A9%E0%A7%AA%E0%A7%AB%E0%A7%AC%E0%A7%AD%E0%A7%AE%E0%A7%AF">
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--border:#d0d7de;--text:#1f2328;--muted:#57606a;--sky:#6CABDD;--navy:#1C2C5B;--ok:#1a7f37;--off:#cf222e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#14181f;--panel:#1a1e26;--border:#2b3038;--text:#e6edf3;--muted:#9ca7b3;--ok:#5cb87a;--off:#e57373;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Baloo Da 2","Hind Siliguri",-apple-system,"Segoe UI",Arial,sans-serif}
+header{background:var(--sky);color:var(--navy);padding:14px 16px;display:flex;align-items:center;gap:10px;border-bottom:4px solid var(--navy)}
+header b{font-size:19px;flex:1}header span{font-size:13px}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;padding:6px 12px}
+header button{background:transparent;border-color:var(--navy);color:var(--navy)}
+main{max-width:720px;margin:0 auto;padding:16px}
+nav{display:flex;gap:8px;margin-bottom:14px}nav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{border:1px solid var(--border);border-radius:10px;padding:12px}.card small{color:var(--muted);display:block}
+.badge{font-weight:700}.on .badge,.badge.on{color:var(--ok)}.badge.off{color:var(--off)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}.row:last-child{border:0}
+.row div{flex:1}.row small{color:var(--muted)}
+.sw{position:relative;width:48px;height:28px;flex:none}.sw input{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;background:#9ca3af;border-radius:14px;transition:.2s}.sw i:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked+i{background:var(--ok)}.sw input:checked+i:after{left:23px}
+input[type=email],input[type=password]{width:100%;padding:10px;margin:4px 0 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.err{color:var(--off);margin:8px 0}.muted{color:var(--muted);font-size:13px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>Ledger Admin</b><span id="who"></span><button id="lang"></button><button id="out" hidden></button></header>
+<main>
+  <form class="panel" id="login" hidden>
+    <label for="em" data-t="email"></label><input id="em" type="email" required autocomplete="username">
+    <label for="pw" data-t="pass"></label><input id="pw" type="password" required autocomplete="current-password">
+    <button data-t="signin"></button><div class="err" id="lerr"></div>
+  </form>
+  <div id="app" hidden>
+    <nav><button data-go="dashboard" data-t="dash"></button><button data-go="features" data-t="feat"></button></nav>
+    <div class="err" id="denied" hidden></div>
+    <section id="v-dashboard"><div class="panel"><div class="grid" id="cards"></div><p class="muted" id="upd"></p></div></section>
+    <section id="v-features" hidden><div class="panel" id="rows"></div><p class="muted" data-t="hint"></p></section>
+  </div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,onSnapshot,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyAD0FXZL617LGMLd0do9A5_c0haEtf9c5U",authDomain:"daily-ledger-61204.firebaseapp.com",projectId:"daily-ledger-61204",storageBucket:"daily-ledger-61204.firebasestorage.app",messagingSenderId:"982547010111",appId:"1:982547010111:web:144ca4e8458271d08cde8a"});
+const auth=getAuth(app),db=getFirestore(app),ref=doc(db,'appConfig','features'),$=id=>document.getElementById(id);
+const F=['balance','runway','wipe','pdf'];
+const T={bn:{email:'ইমেইল',pass:'পাসওয়ার্ড',signin:'সাইন ইন',out:'সাইন আউট',dash:'ড্যাশবোর্ড',feat:'ফিচার',on:'চালু',off:'বন্ধ',
+ balance:'ব্যালেন্স ও হিসাব',balanceD:'ব্যালেন্স যোগ পেজ, ব্যালেন্সের কার্ড ও PDF-এর হিসাব',runway:'ব্যালেন্স কতদিন চলবে',runwayD:'ড্যাশবোর্ডের "কতদিন চলবে" কার্ড',
+ wipe:'সব ডেটা মুছুন',wipeD:'সেটিংসের "সব ডেটা মুছুন" বাটন',pdf:'PDF রিপোর্ট',pdfD:'PDF ডাউনলোড বাটন',
+ hint:'সুইচ বদলালেই সেভ হয়; অ্যাপে কয়েক সেকেন্ডের মধ্যে কার্যকর হয়।',upd:'শেষ বদল',denied:'এই অ্যাকাউন্টের অ্যাডমিন অ্যাক্সেস নেই।',bad:'ইমেইল বা পাসওয়ার্ড ভুল।',lang:'English'},
+ en:{email:'Email',pass:'Password',signin:'Sign in',out:'Sign out',dash:'Dashboard',feat:'Features',on:'ON',off:'OFF',
+ balance:'Balance & accounts',balanceD:'Add Balance page, balance cards and PDF totals',runway:'Balance lasts',runwayD:'"How long the balance lasts" card on the dashboard',
+ wipe:'Clear all data',wipeD:'"Clear All Data" button in Settings',pdf:'PDF report',pdfD:'PDF download button',
+ hint:'Changes save instantly and reach the app within seconds.',upd:'Last changed',denied:'This account has no admin access.',bad:'Wrong email or password.',lang:'বাংলা'}};
+let lang=document.documentElement.lang==='en'?'en':'bn',flags={},meta={},view='dashboard',user=null;
+const tx=k=>T[lang][k],D=v=>lang==='bn'?String(v).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]):String(v);
+const base=()=>{try{return localStorage.getItem('admin-base')||'/'}catch(e){return '/'}};
+function render(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=tx(e.dataset.t));
+  $('lang').textContent=tx('lang');$('out').textContent=tx('out');
+  document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===view));
+  $('v-dashboard').hidden=view!=='dashboard';$('v-features').hidden=view!=='features';
+  $('cards').replaceChildren(...F.map(k=>{const d=document.createElement('div'),on=flags[k]!==false;d.className='card';
+    d.innerHTML='<small></small><span class="badge '+(on?'on':'off')+'"></span>';d.firstChild.textContent=tx(k);d.lastChild.textContent=tx(on?'on':'off');return d}));
+  $('upd').textContent=meta.t?tx('upd')+': '+D(meta.t.toLocaleString(lang==='bn'?'bn-BD':'en-GB'))+(meta.by?' · '+meta.by:''):'';
+  $('rows').replaceChildren(...F.map(k=>{const r=document.createElement('label'),on=flags[k]!==false;r.className='row';
+    r.innerHTML='<div><b></b><br><small></small></div><span class="sw"><input type="checkbox"><i></i></span>';
+    r.querySelector('b').textContent=tx(k);r.querySelector('small').textContent=tx(k+'D');
+    const c=r.querySelector('input');c.checked=on;c.onchange=()=>setDoc(ref,{[k]:c.checked,updatedAt:serverTimestamp(),updatedBy:user.email},{merge:true}).catch(()=>{$('denied').hidden=false;c.checked=!c.checked});return r}));
+}
+function go(v,push){view=v;if(push)history.pushState(null,'',base()+v);render()}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go,true));
+addEventListener('popstate',()=>{view=location.pathname.endsWith('features')?'features':'dashboard';render()});
+$('lang').onclick=()=>{lang=lang==='bn'?'en':'bn';try{localStorage.setItem('admin-lang',lang)}catch(e){}render();$('denied').textContent=tx('denied')};
+$('out').onclick=()=>signOut(auth);
+$('login').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){$('lerr').textContent=tx('bad')}};
+let unsub=null;
+onAuthStateChanged(auth,u=>{
+  user=u;unsub&&unsub();unsub=null;
+  $('login').hidden=!!u;$('app').hidden=!u;$('out').hidden=!u;$('who').textContent=u?u.email:'';
+  if(!u){render();return}
+  view=location.pathname.endsWith('features')?'features':'dashboard';
+  unsub=onSnapshot(ref,s=>{const d=s.exists()?s.data():{};flags=d;meta={t:d.updatedAt&&d.updatedAt.toDate(),by:d.updatedBy};$('denied').hidden=true;render()},()=>{$('denied').textContent=tx('denied');$('denied').hidden=false});
+  render();
+});
+render();
+</script>
+</body>
+</html>
